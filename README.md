@@ -1,91 +1,67 @@
-# electron-vite-react
+# Attendance
 
-[![awesome-vite](https://awesome.re/mentioned-badge.svg)](https://github.com/vitejs/awesome-vite)
-![GitHub stars](https://img.shields.io/github/stars/caoxiemeihao/vite-react-electron?color=fa6470)
-![GitHub issues](https://img.shields.io/github/issues/caoxiemeihao/vite-react-electron?color=d8b22d)
-![GitHub license](https://img.shields.io/github/license/caoxiemeihao/vite-react-electron)
-[![Required Node.JS >= 14.18.0 || >=16.0.0](https://img.shields.io/static/v1?label=node&message=14.18.0%20||%20%3E=16.0.0&logo=node.js&color=3f893e)](https://nodejs.org/about/releases)
+Desktop app for student attendance: student list, take attendance, and reports. Built with Electron, React, and Tailwind CSS.
 
-English | [简体中文](README.zh-CN.md)
+## Setup
 
-## 👀 Overview
-
-📦 Ready out of the box  
-🎯 Based on the official [template-react-ts](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts), project structure will be familiar to you  
-🌱 Easily extendable and customizable  
-💪 Supports Node.js API in the renderer process  
-🔩 Supports C/C++ native addons  
-🐞 Debugger configuration included  
-🖥 Easy to implement multiple windows  
-
-## 🛫 Quick Setup
-
-```sh
-# clone the project
-git clone https://github.com/electron-vite/electron-vite-react.git
-
-# enter the project directory
-cd electron-vite-react
-
-# install dependency
+```bash
 npm install
-
-# develop
 npm run dev
 ```
 
-## 🐞 Debug
+## Scripts
 
-![electron-vite-react-debug.gif](/electron-vite-react-debug.gif)
+| Command        | Description                    |
+|----------------|--------------------------------|
+| `npm run dev`  | Run app with hot reload        |
+| `npm run build` | Build for all platforms        |
+| `npm run build:win` | Build Windows installer only |
+| `npm run preview` | Preview production build   |
 
-## 📂 Directory structure
+## Project structure
 
-Familiar React application structure, just with `electron` folder on the top :wink:  
-*Files in this folder will be separated from your React application and built into `dist-electron`*  
-
-```tree
-├── electron                                 Electron-related code
-│   ├── main                                 Main-process source code
-│   └── preload                              Preload-scripts source code
-│
-├── release                                  Generated after production build, contains executables
-│   └── {version}
-│       ├── {os}-{os_arch}                   Contains unpacked application executable
-│       └── {app_name}_{version}.{ext}       Installer for the application
-│
-├── public                                   Static assets
-└── src                                      Renderer source code, your React application
+```
+electron/
+├── electron/           # Main process + preload
+│   ├── main/
+│   └── preload/
+├── src/                # Renderer (React)
+│   ├── pages/          # Dashboard, StudentList, TakeAttendance, Report
+│   ├── data/           # Dummy data
+│   ├── types/          # TypeScript types
+│   ├── App.tsx
+│   ├── main.tsx
+│   └── index.css
+├── public/
+├── vite.config.ts
+├── electron-builder.json
+└── package.json
 ```
 
-<!--
-## 🚨 Be aware
+## Server API sync (every 5 min)
 
-This template integrates Node.js API to the renderer process by default. If you want to follow **Electron Security Concerns** you might want to disable this feature. You will have to expose needed API by yourself.  
+The app sends attendance data to your server every 5 minutes. You can set **API URL**, **Device IP**, and **Device Port** in the app.
 
-To get started, remove the option as shown below. This will [modify the Vite configuration and disable this feature](https://github.com/electron-vite/vite-plugin-electron-renderer#config-presets-opinionated).
+1. **Settings (in app):** Open **Settings** in the sidebar and set:
+   - **Server API URL** – e.g. `https://your-server.com/api/attendance/sync`
+   - **Device IP** – your device IP (e.g. ZKTeco K50A: `192.168.1.100`)
+   - **Device Port** – default `4370` for ZKTeco; change if your device uses another port  
+   Click **Save**. Config is stored in the app data folder and used on next sync.
 
-```diff
-# vite.config.ts
+2. **Optional – env override:** You can still set `ATTENDANCE_API_URL` before starting; it overrides the saved API URL.
 
-export default {
-  plugins: [
-    ...
--   // Use Node.js API in the Renderer-process
--   renderer({
--     nodeIntegration: true,
--   }),
-    ...
-  ],
-}
-```
--->
+3. **Request:** Main process POSTs JSON:
+   - `students`, `attendance`
+   - `deviceIp`, `devicePort` (from Settings)
+   - `deviceId` – `"IP:port"` when device is set, else `"local"`
+   - `syncedAt` – ISO timestamp
 
-## 🔧 Additional features
+4. **UI:** Sidebar has “Sync now” and last sync status. Sync runs every 5 minutes after the first data push.
 
-1. electron-updater 👉 [see docs](src/components/update/README.md)
-1. playwright
+## Distributing
 
-## ❔ FAQ
+After `npm run build:win`, the installer is at:
 
-- [C/C++ addons, Node.js modules - Pre-Bundling](https://github.com/electron-vite/vite-plugin-electron-renderer#dependency-pre-bundling)
-- [dependencies vs devDependencies](https://github.com/electron-vite/vite-plugin-electron-renderer#dependencies-vs-devdependencies)
+`release/{version}/Attendance_{version}.exe`
+
+Share that file with users; they run it to install.
