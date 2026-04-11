@@ -1,25 +1,18 @@
 import { useState, useEffect } from 'react'
 import { Settings as SettingsIcon, Save } from 'lucide-react'
-
-interface Config {
-  apiUrl: string
-  deviceIp: string
-  devicePort: string
-}
+import { useApiConfig } from '@/contexts/ApiConfigContext'
 
 export function Settings() {
-  const [config, setConfig] = useState<Config>({ apiUrl: '', deviceIp: '', devicePort: '4370' })
-  const [saved, setSaved] = useState(false)
+  const { config, setConfig } = useApiConfig()
+  const [localConfig, setLocalConfig] = useState(config)
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.ipcRenderer?.invoke) {
-      window.ipcRenderer.invoke('get-config').then((c: Config) => setConfig(c))
-    }
-  }, [])
+    setLocalConfig(config)
+  }, [config])
+  const [saved, setSaved] = useState(false)
 
   const handleSave = async () => {
-    if (!window.ipcRenderer?.invoke) return
-    await window.ipcRenderer.invoke('set-config', config)
+    await setConfig(localConfig)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
@@ -34,15 +27,18 @@ export function Settings() {
       <div className="max-w-lg space-y-4 rounded-xl border border-gray-800 bg-gray-900/50 p-6">
         <div>
           <label className="block text-sm font-medium text-gray-400 mb-1.5">
-            Server API URL
+            Server API Base URL
           </label>
           <input
             type="url"
-            value={config.apiUrl}
-            onChange={(e) => setConfig((c) => ({ ...c, apiUrl: e.target.value }))}
-            placeholder="https://your-server.com/api/attendance/sync"
+            value={localConfig.apiUrl}
+            onChange={(e) => setLocalConfig((c) => ({ ...c, apiUrl: e.target.value }))}
+            placeholder="https://your-server.com"
             className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
+          <p className="mt-1 text-xs text-gray-500">
+            Base URL of your backend — used for login, students, attendance sync, and all API calls
+          </p>
         </div>
 
         <div>
@@ -51,8 +47,8 @@ export function Settings() {
           </label>
           <input
             type="text"
-            value={config.deviceIp}
-            onChange={(e) => setConfig((c) => ({ ...c, deviceIp: e.target.value }))}
+            value={localConfig.deviceIp}
+            onChange={(e) => setLocalConfig((c) => ({ ...c, deviceIp: e.target.value }))}
             placeholder="192.168.1.100"
             className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
@@ -67,8 +63,8 @@ export function Settings() {
           </label>
           <input
             type="text"
-            value={config.devicePort}
-            onChange={(e) => setConfig((c) => ({ ...c, devicePort: e.target.value }))}
+            value={localConfig.devicePort}
+            onChange={(e) => setLocalConfig((c) => ({ ...c, devicePort: e.target.value }))}
             placeholder="4370"
             className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />

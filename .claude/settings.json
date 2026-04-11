@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/digonto/edumanagement_backend/src/modules/attendence/**)",
+      "Read(//c/digonto/edumanagement_backend/src/**)"
+    ],
+    "additionalDirectories": [
+      "c:\\digonto\\edumanagement_backend\\src\\modules\\attendence\\dto",
+      "c:\\digonto\\edumanagement_backend\\src\\modules\\attendence"
+    ]
+  }
+}
