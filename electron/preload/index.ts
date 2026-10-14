@@ -1,10 +1,23 @@
-import { ipcRenderer, contextBridge } from 'electron'
+import { ipcRenderer, contextBridge, IpcRendererEvent } from 'electron'
 
-contextBridge.exposeInMainWorld('ipcRenderer', {
-  on: (...args: Parameters<typeof ipcRenderer.on>) => ipcRenderer.on(...args),
-  off: (...args: Parameters<typeof ipcRenderer.off>) => ipcRenderer.off(...args),
-  send: (...args: Parameters<typeof ipcRenderer.send>) => ipcRenderer.send(...args),
-  invoke: (...args: Parameters<typeof ipcRenderer.invoke>) => ipcRenderer.invoke(...args),
+// Only the agent's own calls are exposed to the page
+contextBridge.exposeInMainWorld('agent', {
+  getState: () => ipcRenderer.invoke('agent:get-state'),
+  getLogs: () => ipcRenderer.invoke('agent:get-logs'),
+  pair: (serverUrl: string, pairingCode: string) => ipcRenderer.invoke('agent:pair', { serverUrl, pairingCode }),
+  unpair: () => ipcRenderer.invoke('agent:unpair'),
+  syncNow: () => ipcRenderer.invoke('agent:sync-now'),
+  openLogs: () => ipcRenderer.invoke('agent:open-logs'),
+  onState: (fn: (state: unknown) => void) => {
+    const handler = (_event: IpcRendererEvent, state: unknown) => fn(state)
+    ipcRenderer.on('agent:state', handler)
+    return () => ipcRenderer.off('agent:state', handler)
+  },
+  onLog: (fn: (line: unknown) => void) => {
+    const handler = (_event: IpcRendererEvent, line: unknown) => fn(line)
+    ipcRenderer.on('agent:log', handler)
+    return () => ipcRenderer.off('agent:log', handler)
+  },
 })
 
 function domReady(state: DocumentReadyState[] = ['complete', 'interactive']) {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
-  "appId": "com.digonto.attendance",
-  "productName": "Attendance",
+  "appId": "com.digonto.sikkhadesk.attendance",
+  "productName": "SikkhaDesk Attendance",
   "asar": true,
   "forceCodeSigning": false,
   "directories": {

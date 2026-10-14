@@ -1,10 +1,9 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import os from 'node:os'
-import { ipcMain } from 'electron'
-import { getConfig, setConfig } from './config'
-import { registerSyncHandlers, setSyncWindow } from './sync'
+import { Agent } from './agent'
+import { log } from './logger'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -25,18 +24,26 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0)
 }
 
-let win: BrowserWindow | null = null
+const startHidden = process.argv.includes('--hidden')
 const preload = path.join(__dirname, '../preload/index.mjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
+const iconPath = path.join(process.env.VITE_PUBLIC!, 'favicon.ico')
 
-function createWindow() {
+const agent = new Agent()
+let win: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
+
+function createWindow(show: boolean) {
   win = new BrowserWindow({
-    title: 'Attendance',
-    icon: path.join(process.env.VITE_PUBLIC!, 'favicon.ico'),
-    webPreferences: {
-      preload,
-    },
+    title: 'SikkhaDesk Attendance',
+    icon: iconPath,
+    width: 900,
+    height: 680,
+    show,
+    webPreferences: { preload },
   })
+  win.removeMenu()
 
   if (VITE_DEV_SERVER_URL) {
     win.loadURL(VITE_DEV_SERVER_URL)
@@ -50,34 +57,84 @@ function createWindow() {
     return { action: 'deny' }
   })
 
-  setSyncWindow(win)
+  // Closing the window keeps the agent running in the tray
+  win.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault()
+      win?.hide()
+    }
+  })
+}
+
+function showWindow() {
+  if (!win) createWindow(true)
+  if (win!.isMinimized()) win!.restore()
+  win!.show()
+  win!.focus()
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(iconPath))
+  tray.setToolTip('SikkhaDesk Attendance')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open', click: showWindow },
+      { label: 'Sync now', click: () => void agent.syncNow() },
+      { type: 'separator' },
+      {
+        label: 'Quit',
+        click: () => {
+          quitting = true
+          app.quit()
+        },
+      },
+    ]),
+  )
+  tray.on('double-click', showWindow)
+}
+
+/** Start with Windows (hidden, in the tray) once paired; only for the installed app. */
+function setAutoStart(enabled: boolean) {
+  if (!app.isPackaged) return
+  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] })
+}
+
+function send(channel: string, payload: unknown) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
 
 app.whenReady().then(() => {
-  createWindow()
-  registerSyncHandlers(win)
-  ipcMain.handle('get-config', () => getConfig())
-  ipcMain.handle('set-config', (_event, data: Partial<{ apiUrl: string; deviceIp: string; devicePort: string }>) => setConfig(data))
+  ipcMain.handle('agent:get-state', () => agent.getState())
+  ipcMain.handle('agent:get-logs', () => log.recent())
+  ipcMain.handle('agent:pair', async (_event, { serverUrl, pairingCode }: { serverUrl: string; pairingCode: string }) => {
+    const result = await agent.pair(serverUrl, pairingCode)
+    if (result.ok) setAutoStart(true)
+    return result
+  })
+  ipcMain.handle('agent:unpair', () => {
+    agent.unpair()
+    setAutoStart(false)
+  })
+  ipcMain.handle('agent:sync-now', () => agent.syncNow())
+  ipcMain.handle('agent:open-logs', () => shell.showItemInFolder(log.file()))
+
+  agent.on('state', (state) => send('agent:state', state))
+  log.onLine((line) => send('agent:log', line))
+
+  createTray()
+  agent.start()
+  // Unpaired: always show the window so someone can enter the pairing code
+  createWindow(!startHidden || !agent.getState().pairing)
 })
 
-app.on('window-all-closed', () => {
-  setSyncWindow(null)
-  win = null
-  if (process.platform !== 'darwin') app.quit()
+app.on('before-quit', () => {
+  quitting = true
+  agent.stop()
 })
 
-app.on('second-instance', () => {
-  if (win) {
-    if (win.isMinimized()) win.restore()
-    win.focus()
-  }
-})
+// Keep running in the tray when the window is hidden/closed
+app.on('window-all-closed', () => {})
 
-app.on('activate', () => {
-  const allWindows = BrowserWindow.getAllWindows()
-  if (allWindows.length) {
-    allWindows[0].focus()
-  } else {
-    createWindow()
-  }
-})
+app.on('second-instance', showWindow)
+
+app.on('activate', showWindow)

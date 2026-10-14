@@ -1,67 +1,47 @@
-# Attendance
+# SikkhaDesk Attendance Agent
 
-Desktop app for student attendance: student list, take attendance, and reports. Built with Electron, React, and Tailwind CSS.
+Small Windows tray app that reads ZKTeco attendance devices (K50A and other models that speak the
+standalone TCP protocol on port 4370) on the school LAN and uploads the raw punches to the SikkhaDesk
+server. Everything else — device user IDs, late/absent rules, holidays, reports — is managed in the web app.
 
-## Setup
+## How it works
+
+1. In the web app: **Attendance → Devices → Add agent**. You get a one-time pairing code (valid 30 minutes).
+2. On the school PC, install the agent and enter the server address and the pairing code.
+3. In the web app, add the device (IP, port, Comm Key if set on the device) and choose this agent.
+
+Every poll interval (from the server, default 60 s) the agent:
+
+- reads each device's log count, and downloads the logs only when the count changed (or every 30 min),
+- queues punches newer than the last one sent (`userData/queue.json`, survives restarts and internet outages),
+- uploads the queue (`POST /api/device-agent/punches`, duplicates are ignored by the server),
+- reports device health (`POST /api/device-agent/heartbeat`): online/offline, serial no., user/log counts, clock drift.
+
+The agent key is stored encrypted with Windows DPAPI (`safeStorage`). Closing the window keeps the agent in the
+tray; after pairing it starts with Windows (`--hidden`). Logs: `userData/logs/agent.log`.
+
+## Development
 
 ```bash
 npm install
-npm run dev
+npm run dev          # app with hot reload
+npm run build:win    # installer in release/{version}/
 ```
 
-## Scripts
+## Device bench test
 
-| Command        | Description                    |
-|----------------|--------------------------------|
-| `npm run dev`  | Run app with hot reload        |
-| `npm run build` | Build for all platforms        |
-| `npm run build:win` | Build Windows installer only |
-| `npm run preview` | Preview production build   |
+Before rolling out a new device model, run the bench test from a PC on the device's network:
 
-## Project structure
-
-```
-electron/
-├── electron/           # Main process + preload
-│   ├── main/
-│   └── preload/
-├── src/                # Renderer (React)
-│   ├── pages/          # Dashboard, StudentList, TakeAttendance, Report
-│   ├── data/           # Dummy data
-│   ├── types/          # TypeScript types
-│   ├── App.tsx
-│   ├── main.tsx
-│   └── index.css
-├── public/
-├── vite.config.ts
-├── electron-builder.json
-└── package.json
+```bash
+node scripts/k50a-bench.mjs --ip 192.168.1.201                 # read-only: info, users, full log download
+node scripts/k50a-bench.mjs --ip 192.168.1.201 --commkey 123   # device with a Comm Key
+node scripts/k50a-bench.mjs --ip 192.168.1.201 --realtime 60   # punch during these 60 s
+node scripts/k50a-bench.mjs --ip 192.168.1.201 --test-user --card 1234567890   # adds + deletes a test user
 ```
 
-## Server API sync (every 5 min)
+It writes a JSON report and prints findings (Comm Key, uid/card limits of zkteco-js, clock drift, download speed).
 
-The app sends attendance data to your server every 5 minutes. You can set **API URL**, **Device IP**, and **Device Port** in the app.
+## Known zkteco-js limits
 
-1. **Settings (in app):** Open **Settings** in the sidebar and set:
-   - **Server API URL** – e.g. `https://your-server.com/api/attendance/sync`
-   - **Device IP** – your device IP (e.g. ZKTeco K50A: `192.168.1.100`)
-   - **Device Port** – default `4370` for ZKTeco; change if your device uses another port  
-   Click **Save**. Config is stored in the app data folder and used on next sync.
-
-2. **Optional – env override:** You can still set `ATTENDANCE_API_URL` before starting; it overrides the saved API URL.
-
-3. **Request:** Main process POSTs JSON:
-   - `students`, `attendance`
-   - `deviceIp`, `devicePort` (from Settings)
-   - `deviceId` – `"IP:port"` when device is set, else `"local"`
-   - `syncedAt` – ISO timestamp
-
-4. **UI:** Sidebar has “Sync now” and last sync status. Sync runs every 5 minutes after the first data push.
-
-## Distributing
-
-After `npm run build:win`, the installer is at:
-
-`release/{version}/Attendance_{version}.exe`
-
-Share that file with users; they run it to install.
+- No Comm Key support — the agent does its own `CMD_AUTH`.
+- `setUser` accepts uid ≤ 3000 and writes the card number as 16 bit (cards above 65535 fail).

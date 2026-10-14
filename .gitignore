@@ -31,3 +31,6 @@ yarn.lock
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# simulated agent key (scripts/simulate-agent.mjs)
+scripts/.simulated-agent.json

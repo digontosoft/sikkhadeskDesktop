@@ -1,8 +1,8 @@
 {
-  "name": "electron-vite-react",
-  "version": "2.2.0",
+  "name": "sikkhadesk-attendance-agent",
+  "version": "1.0.0",
   "main": "dist-electron/main/index.js",
-  "description": "Attendance desktop app — student list, take attendance, report.",
+  "description": "SikkhaDesk attendance agent: reads ZKTeco devices on the school LAN and uploads punches to the server.",
   "author": "",
   "license": "MIT",
   "private": true,
