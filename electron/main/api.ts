@@ -67,6 +67,17 @@ export interface ConfigResponse {
   }
 }
 
+export interface DeviceCommand {
+  id: number
+  device_id: number
+  command: 'add_user' | 'delete_user' | 'read_users' | 'sync_time'
+  payload: { device_user_id?: string; name?: string; card_number?: string | null } | null
+}
+
+export interface CommandsResponse {
+  data: DeviceCommand[]
+}
+
 export interface UploadResponse {
   data: { accepted: number; duplicates: number; rejected: { index: number; reason: string }[] }
 }

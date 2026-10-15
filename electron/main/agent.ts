@@ -1,15 +1,39 @@
 import { app } from 'electron'
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
-import { ApiError, apiRequest, ConfigResponse, normalizeServerUrl, PairResponse, UploadResponse } from './api'
-import { DeviceConfig, DeviceInfo, isOfflineError, readInfo, readLogCount, readPunches, withDevice } from './device'
+import {
+  ApiError,
+  apiRequest,
+  CommandsResponse,
+  ConfigResponse,
+  DeviceCommand,
+  normalizeServerUrl,
+  PairResponse,
+  UploadResponse,
+} from './api'
+import {
+  deleteUser,
+  DeviceConfig,
+  DeviceInfo,
+  DeviceUser,
+  isOfflineError,
+  readCounts,
+  readInfo,
+  readPunches,
+  readUsers,
+  refreshData,
+  syncDeviceTime,
+  withDevice,
+  writeUser,
+} from './device'
 import { errorText, log } from './logger'
 import { PunchQueue } from './queue'
 import { clearPairing, getAgentKey, getPairing, PairingInfo, savePairing } from './store'
 
 /**
  * The agent loop: every poll interval read each device (only when its log count changed), queue new
- * punches, upload the queue, then report health. Config (device list) is refreshed every few minutes.
+ * punches, upload the queue, run the web app's device commands (add / delete users), report each
+ * device's user list now and then, and report health. Config (device list) is refreshed every few minutes.
  */
 
 const CONFIG_REFRESH_MS = 5 * 60 * 1000
@@ -49,6 +73,8 @@ export class Agent extends EventEmitter {
   private deviceState = new Map<number, DeviceState>()
   private infoReadAt = new Map<number, number>()
   private fullReadAt = new Map<number, number>()
+  private usersReadAt = new Map<number, number>()
+  private userSnapshots = new Map<number, DeviceUser[]>() // read, waiting to be sent to the server
   private pollTimer: NodeJS.Timeout | null = null
   private configTimer: NodeJS.Timeout | null = null
   private pollSeconds = DEFAULT_POLL_SECONDS
@@ -146,6 +172,8 @@ export class Agent extends EventEmitter {
 
   async syncNow() {
     this.fullReadAt.clear() // force a full log read
+    this.usersReadAt.clear() // and send fresh user lists
+    await this.refreshConfig() // pick up device changes made in the web app right away
     await this.runCycle()
   }
 
@@ -207,7 +235,7 @@ export class Agent extends EventEmitter {
     this.emitState()
   }
 
-  /** One poll → upload → heartbeat round; concurrent calls share the running round. */
+  /** One poll → upload → commands → user lists → heartbeat round; concurrent calls share the running round. */
   private runCycle(): Promise<void> {
     if (!this.state.pairing || this.state.revoked) return Promise.resolve()
     if (!this.cycle) {
@@ -217,6 +245,8 @@ export class Agent extends EventEmitter {
         try {
           for (const device of this.devices) await this.pollDevice(device)
           await this.upload()
+          await this.runCommands()
+          await this.uploadUserSnapshots()
           await this.heartbeat()
         } finally {
           this.state.syncing = false
@@ -238,17 +268,26 @@ export class Agent extends EventEmitter {
           st.info = await readInfo(device)
           this.infoReadAt.set(cfg.id, now)
         }
-        const count = await readLogCount(device)
+        const counts = await readCounts(device)
+        const count = counts.logs
         const unchanged = count !== null && count === this.queue.lastLogCount(cfg.id)
         const fullDue = now - (this.fullReadAt.get(cfg.id) ?? 0) > FULL_READ_MS
         st.lastNewPunches = 0
         if (!unchanged || fullDue) {
-          const punches = await readPunches(device)
+          const punches = await readPunches(device, count)
           st.lastNewPunches = this.queue.addFromDevice(cfg.id, cfg.sync_from, punches, count)
           this.fullReadAt.set(cfg.id, now)
           if (st.lastNewPunches > 0) log.info(`${cfg.name}: ${st.lastNewPunches} new punch(es)`)
         }
-        if (st.info && count !== null) st.info.log_count = count
+        if (st.info) {
+          if (count !== null) st.info.log_count = count
+          if (counts.users !== null) st.info.user_count = counts.users
+        }
+        // the web app shows who is on each device; refresh that list hourly
+        if (now - (this.usersReadAt.get(cfg.id) ?? 0) > INFO_REFRESH_MS) {
+          this.userSnapshots.set(cfg.id, await readUsers(device, counts.users))
+          this.usersReadAt.set(cfg.id, now)
+        }
       })
       if (st.status !== 'online') log.info(`${cfg.name} (${cfg.ip_address}) is online`)
       st.status = 'online'
@@ -282,6 +321,108 @@ export class Agent extends EventEmitter {
         return
       } finally {
         this.emitState()
+      }
+    }
+  }
+
+  /**
+   * Runs the web app's commands device by device. A device that cannot be reached leaves its commands
+   * unanswered, so the server sends them again later.
+   */
+  private async runCommands() {
+    if (this.state.revoked) return
+    let commands: DeviceCommand[]
+    try {
+      commands = (await this.request<CommandsResponse>('/commands')).data
+    } catch (error) {
+      // older server without device commands: nothing to do
+      if (!(error instanceof ApiError && error.status === 404)) log.warn(`Could not fetch device commands: ${errorText(error)}`)
+      return
+    }
+    if (commands.length === 0) return
+
+    const results: { id: number; ok: boolean; message?: string }[] = []
+    for (const cfg of this.devices) {
+      const mine = commands.filter((c) => c.device_id === cfg.id)
+      if (mine.length === 0) continue
+      try {
+        await withDevice(cfg, async (device) => {
+          const counts = await readCounts(device)
+          const users = await readUsers(device, counts.users)
+          const byId = new Map(users.map((u) => [u.device_user_id, u]))
+          const usedUids = new Set(users.map((u) => u.uid))
+          const freeUid = () => {
+            let uid = 1
+            while (usedUids.has(uid)) uid++
+            usedUids.add(uid)
+            return uid
+          }
+          let changed = false
+
+          for (const c of mine) {
+            try {
+              const id = String(c.payload?.device_user_id ?? '')
+              if (c.command === 'add_user') {
+                const existing = byId.get(id)
+                const user: DeviceUser = {
+                  uid: existing?.uid ?? freeUid(),
+                  device_user_id: id,
+                  name: String(c.payload?.name ?? ''),
+                  card_number: c.payload?.card_number ? String(c.payload.card_number) : null,
+                }
+                await writeUser(device, user)
+                byId.set(id, user)
+                changed = true
+              } else if (c.command === 'delete_user') {
+                const existing = byId.get(id)
+                if (existing) {
+                  await deleteUser(device, existing.uid, id)
+                  byId.delete(id)
+                  usedUids.delete(existing.uid)
+                  changed = true
+                }
+              } else if (c.command === 'sync_time') {
+                const drift = await syncDeviceTime(device)
+                const st = this.deviceState.get(cfg.id)
+                if (st?.info && drift !== null) st.info.clock_drift_seconds = drift
+                log.info(`${cfg.name}: clock set from this computer (drift now ${drift ?? '?'} s)`)
+              }
+              results.push({ id: c.id, ok: true })
+            } catch (error) {
+              results.push({ id: c.id, ok: false, message: errorText(error) })
+            }
+          }
+
+          if (changed) await refreshData(device)
+          const after = await readCounts(device)
+          this.userSnapshots.set(cfg.id, await readUsers(device, after.users))
+          this.usersReadAt.set(cfg.id, Date.now())
+          const st = this.deviceState.get(cfg.id)
+          if (st?.info && after.users !== null) st.info.user_count = after.users // the heartbeat reports this
+        })
+        const ok = results.filter((r) => mine.some((c) => c.id === r.id) && r.ok).length
+        log.info(`${cfg.name}: ran ${mine.length} command(s), ${ok} ok`)
+      } catch (error) {
+        log.warn(`${cfg.name}: commands not run, will retry: ${errorText(error)}`)
+      }
+    }
+
+    if (results.length === 0) return
+    try {
+      await this.request('/commands/results', { method: 'POST', body: { results } })
+    } catch (error) {
+      log.warn(`Could not report command results: ${errorText(error)}`)
+    }
+  }
+
+  private async uploadUserSnapshots() {
+    for (const [deviceId, users] of [...this.userSnapshots]) {
+      try {
+        await this.request('/device-users', { method: 'POST', body: { device_id: deviceId, users } })
+        this.userSnapshots.delete(deviceId)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) this.userSnapshots.delete(deviceId)
+        else log.warn(`Could not send the user list of device ${deviceId}: ${errorText(error)}`)
       }
     }
   }

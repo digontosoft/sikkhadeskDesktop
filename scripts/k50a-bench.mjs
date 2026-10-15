@@ -33,6 +33,25 @@ const CMD_CONNECT = 1000
 const CMD_AUTH = 1102
 const CMD_ACK_OK = 2000
 const CMD_ACK_UNAUTH = 2005
+const CMD_USER_WRQ = 8
+const CMD_DELETE_USER = 18
+const CMD_REFRESHDATA = 1013
+
+/** 72-byte user record: uid, role, password, name, card (32-bit), group, user ID (pyzk's layout). */
+function userPacket({ uid, userId, name, card = 0, role = 0, password = '' }) {
+  const b = Buffer.alloc(72)
+  b.writeUInt16LE(uid, 0)
+  b.writeUInt8(role, 2)
+  b.write(password.slice(0, 8), 3, 8, 'ascii')
+  b.write(name.slice(0, 24), 11, 24, 'ascii')
+  b.writeUInt32LE(card >>> 0, 35)
+  b.write(userId.slice(0, 24), 48, 24, 'ascii')
+  return b
+}
+
+// zkteco-js sometimes throws inside its own promise executors; keep the bench running and report it
+process.on('unhandledRejection', (e) => console.log(`  (library error ignored: ${e?.message ?? e})`))
+process.on('uncaughtException', (e) => console.log(`  (library error ignored: ${e?.message ?? e})`))
 
 const TEST_USER_ID = '99999'
 const TEST_USER_NAME = 'SD BENCH TEST'
@@ -86,12 +105,12 @@ function errMessage(e) {
   return commands.length ? `${base} [${commands.join(' > ')}]` : base
 }
 
-async function step(name, fn) {
+async function step(name, fn, { keepValue = true } = {}) {
   const t0 = performance.now()
   try {
     const value = await fn()
     const ms = Math.round(performance.now() - t0)
-    report.steps[name] = { ok: true, ms, value }
+    report.steps[name] = { ok: true, ms, ...(keepValue ? { value } : {}) }
     console.log(`  ✓ ${name} (${ms} ms)`)
     return value
   } catch (e) {
@@ -144,18 +163,22 @@ async function openDevice(label) {
   report.steps[`${label}.connectReplyCode`] = { ok: true, value: code }
 
   if (code === CMD_ACK_UNAUTH) {
-    if (!args.commkey) {
-      finding('Device requires a Comm Key (CMD_ACK_UNAUTH). Re-run with --commkey <key>.')
-      throw new Error('Device requires Comm Key')
-    }
-    const authReply = await device.ztcp.executeCmd(CMD_AUTH, makeCommKey(args.commkey, device.ztcp.sessionId))
+    // Many devices ask for auth even with Comm Key 0, so without --commkey try 0 (as pyzk does)
+    const key = args.commkey ?? '0'
+    const authReply = await device.ztcp.executeCmd(CMD_AUTH, makeCommKey(key, device.ztcp.sessionId))
     const authCode = replyCode(authReply)
-    report.steps[`${label}.authReplyCode`] = { ok: authCode === CMD_ACK_OK, value: authCode }
+    report.steps[`${label}.authReplyCode`] = { ok: authCode === CMD_ACK_OK, value: authCode, key: args.commkey ? 'given' : 'default 0' }
     if (authCode !== CMD_ACK_OK) {
-      finding(`Comm Key auth failed (reply ${authCode}). Check the key on the device.`)
+      finding(
+        args.commkey
+          ? `Comm Key auth failed (reply ${authCode}). Check the key on the device.`
+          : 'Device has a Comm Key other than 0. Re-run with --commkey <key> (Menu > Comm. > PC Connection).',
+      )
       throw new Error('Comm Key auth failed')
     }
-    finding('Comm Key auth works with our own CMD_AUTH implementation (zkteco-js has none).')
+    if (label === 'main') {
+      finding(`Device asks for Comm Key auth; key ${args.commkey ? args.commkey : '0'} works with our own CMD_AUTH (zkteco-js has none).`)
+    }
   }
   return device
 }
@@ -218,7 +241,7 @@ function analyzeLogs(records) {
 
 async function runInfo() {
   console.log('\n[1] Connect + device info')
-  const device = await step('connect', () => openDevice('main'))
+  const device = await step('connect', () => openDevice('main'), { keepValue: false })
   if (!device) {
     if (report.findings.length === 0) finding('Could not connect. Check IP/port, that this PC is on the device LAN, and that no other software holds the connection.')
     return null
@@ -246,10 +269,21 @@ async function runInfo() {
   return device
 }
 
+const deviceCount = (key) => report.steps['info (free sizes)']?.value?.[key]
+
+// zkteco-js times out (then crashes) reading an empty list, so skip the read when the device says 0
+async function readUsers(device, label) {
+  if (deviceCount('userCounts') === 0 && label === 'getUsers') {
+    report.steps[label] = { ok: true, ms: 0, value: 'skipped: device has 0 users' }
+    return []
+  }
+  const res = await step(label, () => device.getUsers())
+  return res?.data ?? []
+}
+
 async function runUsers(device) {
   console.log('\n[2] Users')
-  const res = await step('getUsers', () => device.getUsers())
-  const users = res?.data ?? []
+  const users = await readUsers(device, 'getUsers')
   const analysis = analyzeUsers(users)
   report.users = analysis
   console.log(`    users=${analysis.count} maxUid=${analysis.maxUid} numericIds=${analysis.numericUserIds} withCard=${analysis.withCard}`)
@@ -260,13 +294,19 @@ async function runUsers(device) {
 
 async function runLogs(device) {
   console.log('\n[3] Attendance logs (full download)')
+  if (deviceCount('logCounts') === 0) {
+    report.steps.getAttendances = { ok: true, ms: 0, value: 'skipped: device has 0 logs' }
+    report.logs = { count: 0 }
+    return
+  }
   const res = await step('getAttendances', () => device.getAttendances())
   const records = res?.data ?? []
   const analysis = analyzeLogs(records)
   report.logs = analysis
-  const ms = report.steps.getAttendances?.ms ?? 0
-  if (records.length > 0) {
-    report.logs.msPer1000 = Math.round((ms / records.length) * 1000)
+  report.logs.downloadMs = report.steps.getAttendances?.ms ?? 0
+  // with few logs the ~1 s fixed overhead dominates, so a per-1000 figure would be misleading
+  if (records.length >= 1000) {
+    report.logs.msPer1000 = Math.round((report.logs.downloadMs / records.length) * 1000)
   }
   console.log(`    logs=${analysis.count} users=${analysis.distinctUsers} oldest=${analysis.oldest} newest=${analysis.newest}`)
   if (analysis.duplicateUserTimePairs > 0) finding(`${analysis.duplicateUserTimePairs} duplicate (user, time) punches in device log.`)
@@ -283,22 +323,38 @@ async function runTestUser(device, users) {
   while (usedUids.has(uid) && uid > 1) uid--
   const card = args.card ? Number(args.card) : 0
 
-  const added = await step('setUser', () => device.setUser(uid, TEST_USER_ID, TEST_USER_NAME, '', 0, card))
-  if (added === undefined && card > 65535) {
-    finding(`setUser failed with card ${card}: zkteco-js writes cardno as 16-bit, so card numbers > 65535 cannot be set.`)
+  // Own 72-byte user packet (pyzk layout, 32-bit card) — the same one the agent uses
+  const added = await step('setUser (raw)', async () => {
+    const code = replyCode(await device.ztcp.executeCmd(CMD_USER_WRQ, userPacket({ uid, userId: TEST_USER_ID, name: TEST_USER_NAME, card })))
+    if (code !== CMD_ACK_OK) throw new Error(`device replied ${code}`)
+    await device.ztcp.executeCmd(CMD_REFRESHDATA, '')
+    return code
+  })
+  if (added === undefined) {
+    finding('Creating a user failed; pushing users from the web will not work on this device as is.')
+    return
   }
 
-  const after = await step('getUsers (after add)', () => device.getUsers())
-  const created = (after?.data ?? []).find((u) => u.userId === TEST_USER_ID)
+  const created = (await readUsers(device, 'getUsers (after add)')).find((u) => u.userId === TEST_USER_ID)
   report.testUser = { uid, requestedCard: card, readBack: created ?? null }
+  if (!created) finding('Test user was written but not found when reading users back.')
+  else if (created.name !== TEST_USER_NAME) finding(`Test user name read back as "${created.name}".`)
+  else finding('Creating a user from the PC works (ID, name read back correctly).')
   if (created && card && created.cardno !== card) {
     finding(`Card number mismatch: wrote ${card}, device has ${created.cardno}.`)
   }
 
   if (created) {
-    await step('deleteUser', () => device.deleteUser(created.uid))
-    const final = await step('getUsers (after delete)', () => device.getUsers())
-    if ((final?.data ?? []).some((u) => u.userId === TEST_USER_ID)) {
+    await step('deleteUser (raw)', async () => {
+      const buf = Buffer.alloc(2)
+      buf.writeUInt16LE(created.uid, 0)
+      const code = replyCode(await device.ztcp.executeCmd(CMD_DELETE_USER, buf))
+      if (code !== CMD_ACK_OK) throw new Error(`device replied ${code}`)
+      await device.ztcp.executeCmd(CMD_REFRESHDATA, '')
+      return code
+    })
+    const remaining = users.length === 0 ? [] : await readUsers(device, 'getUsers (after delete)')
+    if (remaining.some((u) => u.userId === TEST_USER_ID)) {
       finding(`Test user ${TEST_USER_ID} still on device; remove it manually.`)
     }
   }
@@ -313,7 +369,7 @@ async function runSyncTime(device) {
 
 async function runRealtime(seconds) {
   console.log(`\n[6] Real-time logs for ${seconds}s — punch on the device now`)
-  const device = await step('connect (realtime)', () => openDevice('realtime'))
+  const device = await step('connect (realtime)', () => openDevice('realtime'), { keepValue: false })
   if (!device) return
   const events = []
   await step('getRealTimeLogs', () =>

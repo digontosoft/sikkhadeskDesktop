@@ -29,6 +29,11 @@ const preload = path.join(__dirname, '../preload/index.mjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
 const iconPath = path.join(process.env.VITE_PUBLIC!, 'favicon.ico')
 
+// zkteco-js can throw from inside its own socket callbacks (e.g. after a device timeout); log it and keep
+// the agent running — the next round opens a fresh connection.
+process.on('unhandledRejection', (reason) => log.error(`Unhandled error: ${(reason as Error)?.message ?? reason}`))
+process.on('uncaughtException', (error) => log.error(`Unexpected error: ${error.message}`))
+
 const agent = new Agent()
 let win: BrowserWindow | null = null
 let tray: Tray | null = null

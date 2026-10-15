@@ -1,0 +1,424 @@
+{
+  "startedAt": "2026-10-14T02:08:02.716Z",
+  "pcTimezone": "Asia/Dhaka",
+  "target": {
+    "ip": "192.168.0.210",
+    "port": 4370
+  },
+  "steps": {
+    "main.connectionType": {
+      "ok": true,
+      "value": "tcp"
+    },
+    "main.connectReplyCode": {
+      "ok": true,
+      "value": 2005
+    },
+    "main.authReplyCode": {
+      "ok": true,
+      "value": 2000,
+      "key": "default 0"
+    },
+    "connect": {
+      "ok": true,
+      "ms": 69,
+      "value": {
+        "connectionType": "tcp",
+        "ztcp": {
+          "ip": "192.168.0.210",
+          "port": 4370,
+          "timeout": 10000,
+          "maxChunk": 65472,
+          "sessionId": 14311,
+          "replyId": 18,
+          "socket": {
+            "connecting": false,
+            "_hadError": false,
+            "_parent": null,
+            "_host": null,
+            "_closeAfterHandlingError": false,
+            "_events": {
+              "error": [
+                null,
+                null
+              ]
+            },
+            "_readableState": {
+              "highWaterMark": 16384,
+              "buffer": [],
+              "bufferIndex": 0,
+              "length": 0,
+              "pipes": [],
+              "awaitDrainWriters": null
+            },
+            "_writableState": {
+              "highWaterMark": 16384,
+              "length": 0,
+              "corked": 0,
+              "writelen": 0,
+              "bufferedIndex": 0,
+              "pendingcb": 0
+            },
+            "allowHalfOpen": false,
+            "_eventsCount": 3,
+            "_sockname": null,
+            "_pendingData": null,
+            "_pendingEncoding": "",
+            "server": null,
+            "_server": null,
+            "timeout": 10000
+          }
+        },
+        "zudp": {
+          "ip": "192.168.0.210",
+          "port": 4370,
+          "timeout": 10000,
+          "socket": null,
+          "sessionId": null,
+          "replyId": 0,
+          "inport": 5000
+        },
+        "interval": null,
+        "timer": null,
+        "isBusy": false,
+        "ip": "192.168.0.210"
+      }
+    },
+    "serialNumber": {
+      "ok": true,
+      "ms": 19,
+      "value": "JTW8251600466"
+    },
+    "deviceName": {
+      "ok": true,
+      "ms": 16,
+      "value": "K50-A"
+    },
+    "deviceVersion": {
+      "ok": true,
+      "ms": 24,
+      "value": "10"
+    },
+    "firmware": {
+      "ok": true,
+      "ms": 15,
+      "value": "Ver 6.60 Oct 12 2021\u0000"
+    },
+    "platform": {
+      "ok": true,
+      "ms": 15,
+      "value": "ZLM60_TFT"
+    },
+    "os": {
+      "ok": true,
+      "ms": 17,
+      "value": "1"
+    },
+    "vendor": {
+      "ok": true,
+      "ms": 19,
+      "value": "ZKTECO CO., LTD."
+    },
+    "macAddress": {
+      "ok": true,
+      "ms": 36,
+      "value": "00:17:61:11:b0:28"
+    },
+    "info (free sizes)": {
+      "ok": true,
+      "ms": 38,
+      "value": {
+        "userCounts": 2,
+        "logCounts": 20,
+        "logCapacity": 100000
+      }
+    },
+    "deviceTime": {
+      "ok": true,
+      "ms": 19,
+      "value": "2026-10-14 08:05:59"
+    },
+    "clockDriftSeconds": {
+      "ok": true,
+      "value": -124
+    },
+    "getUsers": {
+      "ok": true,
+      "ms": 1067,
+      "value": {
+        "data": [
+          {
+            "uid": 190,
+            "role": 0,
+            "password": "",
+            "name": "Nusrat Jahan mumu",
+            "cardno": 0,
+            "userId": "190"
+          },
+          {
+            "uid": 259,
+            "role": 0,
+            "password": "",
+            "name": "Tamim Islam",
+            "cardno": 0,
+            "userId": "259"
+          }
+        ]
+      }
+    },
+    "getAttendances": {
+      "ok": true,
+      "ms": 1091,
+      "value": {
+        "data": [
+          {
+            "sn": 1,
+            "user_id": "1",
+            "record_time": "Tue Jan 20 2026 23:12:31 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 2,
+            "user_id": "1",
+            "record_time": "Tue Jan 20 2026 23:12:43 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 3,
+            "user_id": "1",
+            "record_time": "Fri Jan 23 2026 16:03:21 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 4,
+            "user_id": "1",
+            "record_time": "Fri Jan 23 2026 16:03:37 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 5,
+            "user_id": "1",
+            "record_time": "Fri Jan 23 2026 16:28:45 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 6,
+            "user_id": "1",
+            "record_time": "Sat Jan 24 2026 20:40:50 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 7,
+            "user_id": "1",
+            "record_time": "Sat Jan 24 2026 20:43:19 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 8,
+            "user_id": "1",
+            "record_time": "Sat Jan 24 2026 21:02:57 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 9,
+            "user_id": "2",
+            "record_time": "Sat Jan 24 2026 21:14:10 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 10,
+            "user_id": "1",
+            "record_time": "Sat Jan 24 2026 21:14:16 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 11,
+            "user_id": "2",
+            "record_time": "Sat Jan 24 2026 21:22:59 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 4,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 12,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 16:47:54 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 13,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 17:09:06 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 14,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 17:28:10 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 15,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 17:38:44 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 16,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 17:45:21 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 17,
+            "user_id": "1",
+            "record_time": "Sat Apr 11 2026 17:45:43 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 18,
+            "user_id": "259",
+            "record_time": "Sat Apr 11 2026 18:16:17 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 19,
+            "user_id": "259",
+            "record_time": "Sat Apr 11 2026 18:21:20 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          },
+          {
+            "sn": 20,
+            "user_id": "190",
+            "record_time": "Sat Apr 11 2026 18:24:25 GMT+0600 (Bangladesh Standard Time)",
+            "type": 1,
+            "state": 0,
+            "ip": "192.168.0.210"
+          }
+        ]
+      }
+    }
+  },
+  "findings": [
+    "Device asks for Comm Key auth; key 0 works with our own CMD_AUTH (zkteco-js has none).",
+    "Device clock is off by -124 s from this PC."
+  ],
+  "users": {
+    "count": 2,
+    "maxUid": 259,
+    "numericUserIds": 2,
+    "withCard": 0,
+    "namesWithNonAscii": 0,
+    "sample": [
+      {
+        "uid": 190,
+        "role": 0,
+        "password": "",
+        "name": "Nusrat Jahan mumu",
+        "cardno": 0,
+        "userId": "190"
+      },
+      {
+        "uid": 259,
+        "role": 0,
+        "password": "",
+        "name": "Tamim Islam",
+        "cardno": 0,
+        "userId": "259"
+      }
+    ]
+  },
+  "logs": {
+    "count": 20,
+    "distinctUsers": 4,
+    "oldest": "2026-01-20 23:12:31",
+    "newest": "2026-04-11 18:24:25",
+    "duplicateUserTimePairs": 0,
+    "outOfOrderRecords": 0,
+    "verifyTypeCounts": {
+      "1": 20
+    },
+    "stateCounts": {
+      "0": 14,
+      "4": 6
+    },
+    "sampleRaw": [
+      {
+        "sn": 1,
+        "user_id": "1",
+        "record_time": "Tue Jan 20 2026 23:12:31 GMT+0600 (Bangladesh Standard Time)",
+        "type": 1,
+        "state": 4,
+        "ip": "192.168.0.210"
+      },
+      {
+        "sn": 2,
+        "user_id": "1",
+        "record_time": "Tue Jan 20 2026 23:12:43 GMT+0600 (Bangladesh Standard Time)",
+        "type": 1,
+        "state": 4,
+        "ip": "192.168.0.210"
+      },
+      {
+        "sn": 3,
+        "user_id": "1",
+        "record_time": "Fri Jan 23 2026 16:03:21 GMT+0600 (Bangladesh Standard Time)",
+        "type": 1,
+        "state": 0,
+        "ip": "192.168.0.210"
+      }
+    ],
+    "sampleWallClock": [
+      {
+        "user_id": "259",
+        "time": "2026-04-11 18:16:17"
+      },
+      {
+        "user_id": "259",
+        "time": "2026-04-11 18:21:20"
+      },
+      {
+        "user_id": "190",
+        "time": "2026-04-11 18:24:25"
+      }
+    ],
+    "msPer1000": 54550
+  },
+  "finishedAt": "2026-10-14T02:08:05.220Z"
+}

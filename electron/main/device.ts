@@ -62,9 +62,11 @@ async function authenticate(device: ZkDevice, commKey: string | null) {
   // createSocket() accepts any reply to CMD_CONNECT; repeat it to see whether the device wants a Comm Key
   const code = replyCode(await device.ztcp.executeCmd(CMD_CONNECT, ''))
   if (code !== CMD_ACK_UNAUTH) return
-  if (!commKey) throw new Error('Device requires a Comm Key; set it in the web app')
-  const auth = replyCode(await device.ztcp.executeCmd(CMD_AUTH, makeCommKey(commKey, device.ztcp.sessionId)))
-  if (auth !== CMD_ACK_OK) throw new Error('Device rejected the Comm Key')
+  // Many devices ask for auth even with Comm Key 0, so try 0 when none is set (as pyzk does)
+  const auth = replyCode(await device.ztcp.executeCmd(CMD_AUTH, makeCommKey(commKey || '0', device.ztcp.sessionId)))
+  if (auth !== CMD_ACK_OK) {
+    throw new Error(commKey ? 'Device rejected the Comm Key' : 'Device has a Comm Key; set it on the device in the web app')
+  }
 }
 
 /** Opens a connection, runs `fn`, always disconnects. */
@@ -112,13 +114,20 @@ export async function readInfo(device: ZkDevice): Promise<DeviceInfo> {
   return info
 }
 
-/** Number of punches stored on the device, or null if the device does not say. */
-export async function readLogCount(device: ZkDevice): Promise<number | null> {
+/** Users and punches stored on the device (null if the device does not say). */
+export async function readCounts(device: ZkDevice): Promise<{ users: number | null; logs: number | null }> {
   const sizes: any = await optional(() => device.getInfo())
-  return typeof sizes?.logCounts === 'number' ? sizes.logCounts : null
+  return {
+    users: typeof sizes?.userCounts === 'number' ? sizes.userCounts : null,
+    logs: typeof sizes?.logCounts === 'number' ? sizes.logCounts : null,
+  }
 }
 
-export async function readPunches(device: ZkDevice): Promise<DevicePunch[]> {
+// zkteco-js times out (and leaves the connection broken) when asked for an empty list,
+// so lists the device reports as empty are never requested.
+
+export async function readPunches(device: ZkDevice, logCount: number | null): Promise<DevicePunch[]> {
+  if (logCount === 0) return []
   const res = await device.getAttendances()
   const records: any[] = Array.isArray(res) ? res : res?.data ?? []
   const punches: DevicePunch[] = []
@@ -134,6 +143,70 @@ export async function readPunches(device: ZkDevice): Promise<DevicePunch[]> {
     })
   }
   return punches
+}
+
+export interface DeviceUser {
+  uid: number // the device's own slot number
+  device_user_id: string // the ID typed / shown on the device (our mapping key)
+  name: string
+  card_number: string | null
+}
+
+export async function readUsers(device: ZkDevice, userCount: number | null): Promise<DeviceUser[]> {
+  if (userCount === 0) return []
+  const res = await device.getUsers()
+  const list: any[] = Array.isArray(res) ? res : res?.data ?? []
+  return list
+    .map((u) => ({
+      uid: Number(u.uid),
+      device_user_id: String(u.userId ?? '').replace(/\0/g, '').trim(),
+      name: String(u.name ?? '').replace(/\0/g, '').trim(),
+      card_number: u.cardno ? String(u.cardno) : null,
+    }))
+    .filter((u) => u.device_user_id && Number.isInteger(u.uid))
+}
+
+const CMD_USER_WRQ = 8
+const CMD_DELETE_USER = 18
+const CMD_REFRESHDATA = 1013
+
+/** 72-byte user record (pyzk's layout): zkteco-js writes the card number as 16 bit and caps uid at 3000. */
+function userPacket(u: { uid: number; device_user_id: string; name: string; card_number: string | null }): Buffer {
+  const b = Buffer.alloc(72)
+  b.writeUInt16LE(u.uid, 0)
+  b.writeUInt8(0, 2) // role: normal user
+  b.write(u.name.replace(/[^\x20-\x7E]/g, '').slice(0, 24), 11, 24, 'ascii')
+  b.writeUInt32LE(Number(u.card_number || 0) >>> 0, 35)
+  b.write(u.device_user_id.slice(0, 24), 48, 24, 'ascii')
+  return b
+}
+
+async function expectOk(device: ZkDevice, command: number, data: Buffer | string, what: string) {
+  const code = replyCode(await device.ztcp.executeCmd(command, data))
+  if (code !== CMD_ACK_OK) throw new Error(`${what}: device replied ${code}`)
+}
+
+/** Creates or updates (same uid) a user. Fingerprints are enrolled on the device afterwards. */
+export async function writeUser(device: ZkDevice, user: { uid: number; device_user_id: string; name: string; card_number: string | null }) {
+  await expectOk(device, CMD_USER_WRQ, userPacket(user), `Add user ${user.device_user_id}`)
+}
+
+export async function deleteUser(device: ZkDevice, uid: number, deviceUserId: string) {
+  const buf = Buffer.alloc(2)
+  buf.writeUInt16LE(uid, 0)
+  await expectOk(device, CMD_DELETE_USER, buf, `Delete user ${deviceUserId}`)
+}
+
+/** Sets the device clock to this computer's clock; returns the drift left afterwards (seconds). */
+export async function syncDeviceTime(device: ZkDevice): Promise<number | null> {
+  await device.setTime(new Date())
+  const time: Date | undefined = await optional(() => device.getTime())
+  return time instanceof Date && !Number.isNaN(time.getTime()) ? Math.round((time.getTime() - Date.now()) / 1000) : null
+}
+
+/** Makes the device apply user changes. */
+export async function refreshData(device: ZkDevice) {
+  await optional(() => device.ztcp.executeCmd(CMD_REFRESHDATA, ''))
 }
 
 /** Network-level failures mean the device is offline; anything else is an error worth showing. */
