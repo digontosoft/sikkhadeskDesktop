@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('agent', {
   unpair: () => ipcRenderer.invoke('agent:unpair'),
   syncNow: () => ipcRenderer.invoke('agent:sync-now'),
   openLogs: () => ipcRenderer.invoke('agent:open-logs'),
+  checkUpdate: () => ipcRenderer.invoke('agent:check-update'),
   onState: (fn: (state: unknown) => void) => {
     const handler = (_event: IpcRendererEvent, state: unknown) => fn(state)
     ipcRenderer.on('agent:state', handler)

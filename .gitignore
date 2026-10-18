@@ -24,8 +24,7 @@ release
 *.sln
 *.sw?
 
-#lockfile
-package-lock.json
+#lockfile (package-lock.json is kept: release builds use npm ci)
 pnpm-lock.yaml
 yarn.lock
 /test-results/
@@ -34,3 +33,6 @@ yarn.lock
 
 # simulated agent key (scripts/simulate-agent.mjs)
 scripts/.simulated-agent.json
+
+# k50a-bench.mjs reports (device users' names, LAN addresses)
+k50a-report-*.json

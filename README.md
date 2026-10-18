@@ -28,6 +28,29 @@ npm run dev          # app with hot reload
 npm run build:win    # installer in release/{version}/
 ```
 
+## Updates
+
+The installed agent updates itself from this repo's GitHub releases (`electron-updater`, settings under
+`publish` in `electron-builder.json`). It checks one minute after start and then every 4 hours, downloads a
+newer version in the background, waits for the running sync round to finish and installs it silently; the
+agent starts again by itself (punches taken meanwhile stay on the device). The web app shows each agent's
+version, and "Updating to vX" or "Update failed" while that happens. In the agent: tray menu → *Check for updates*.
+
+The installer is per user (no admin rights needed, so updates never ask for them) and unsigned: the first
+install shows Windows SmartScreen → *More info* → *Run anyway*. Updates do not show it.
+
+### Releasing a new version
+
+1. Bump `version` in `package.json` (e.g. `1.0.1`), run `npm install` so `package-lock.json` follows, commit.
+2. Tag and push: `git tag v1.0.1 && git push origin main v1.0.1`.
+3. GitHub Actions (`.github/workflows/release.yml`) builds the installer and uploads it to a **draft** release.
+4. Download the installer from the draft, test it on a PC with a device.
+5. Publish the draft. Agents pick it up within 4 hours. Never delete or replace the files of a published
+   release; ship a new version instead.
+
+Anyone who can push tags or publish releases on this repo can ship code to every school PC: keep 2FA on and
+that access small.
+
 ## Device bench test
 
 Before rolling out a new device model, run the bench test from a PC on the device's network:

@@ -11,6 +11,14 @@
     "dist-electron",
     "dist"
   ],
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "digontosoft",
+      "repo": "sikkhadeskDesktop",
+      "releaseType": "draft"
+    }
+  ],
   "mac": {
     "artifactName": "${productName}_${version}.${ext}",
     "target": [
@@ -27,13 +35,12 @@
         ]
       }
     ],
-    "artifactName": "${productName}_${version}.${ext}",
+    "artifactName": "SikkhaDesk-Attendance-Setup-${version}.${ext}",
     "signAndEditExecutable": false
   },
   "nsis": {
-    "oneClick": false,
+    "oneClick": true,
     "perMachine": false,
-    "allowToChangeInstallationDirectory": true,
     "deleteAppDataOnUninstall": false
   }
 }

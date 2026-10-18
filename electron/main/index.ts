@@ -4,6 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { Agent } from './agent'
 import { log } from './logger'
+import { Updater } from './updater'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -35,6 +36,17 @@ process.on('unhandledRejection', (reason) => log.error(`Unhandled error: ${(reas
 process.on('uncaughtException', (error) => log.error(`Unexpected error: ${error.message}`))
 
 const agent = new Agent()
+const updater = new Updater(
+  async () => {
+    agent.stop()
+    await agent.whenIdle()
+    quitting = true // let the windows close for the installer
+  },
+  () => {
+    quitting = false
+    agent.start()
+  },
+)
 let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
@@ -85,6 +97,7 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: 'Open', click: showWindow },
       { label: 'Sync now', click: () => void agent.syncNow() },
+      { label: 'Check for updates', click: () => void updater.check(), visible: app.isPackaged },
       { type: 'separator' },
       {
         label: 'Quit',
@@ -122,12 +135,16 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('agent:sync-now', () => agent.syncNow())
   ipcMain.handle('agent:open-logs', () => shell.showItemInFolder(log.file()))
+  ipcMain.handle('agent:check-update', () => updater.check())
 
   agent.on('state', (state) => send('agent:state', state))
+  updater.on('state', (state) => agent.setUpdate(state))
   log.onLine((line) => send('agent:log', line))
 
+  log.info(`SikkhaDesk Attendance v${app.getVersion()} started`)
   createTray()
   agent.start()
+  updater.start()
   // Unpaired: always show the window so someone can enter the pairing code
   createWindow(!startHidden || !agent.getState().pairing)
 })
@@ -135,6 +152,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   quitting = true
   agent.stop()
+  updater.stop()
 })
 
 // Keep running in the tray when the window is hidden/closed

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Cloud, CloudOff, FolderOpen, Loader2, LogOut, MonitorSmartphone, RefreshCw } from 'lucide-react'
 import type { AgentState, DeviceState } from '../../electron/main/agent'
+import type { UpdateState } from '../../electron/main/updater'
 import type { LogLine } from '../../electron/main/logger'
 
 function ago(iso: string | null): string {
@@ -17,6 +18,40 @@ const STATUS_STYLE: Record<DeviceState['status'], string> = {
   offline: 'bg-red-500/10 text-red-400 border-red-500/20',
   error: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   unknown: 'bg-gray-500/10 text-gray-400 border-gray-500/20',
+}
+
+function updateText(u: UpdateState): string | null {
+  switch (u.status) {
+    case 'checking':
+      return 'Checking for updates…'
+    case 'latest':
+      return 'Up to date'
+    case 'downloading':
+      return `Downloading update ${u.version} (${u.progress ?? 0}%)`
+    case 'ready':
+    case 'installing':
+      return `Installing update ${u.version}, restarting…`
+    case 'error':
+      return 'Update check failed'
+    default:
+      return null
+  }
+}
+
+function UpdateLine({ update }: { update: UpdateState }) {
+  const text = updateText(update)
+  if (!text) return null
+  const canCheck = update.status === 'latest' || update.status === 'error'
+  return (
+    <p className={`text-xs ${update.status === 'error' ? 'text-amber-400' : 'text-gray-500'}`} title={update.error ?? undefined}>
+      {text}
+      {canCheck && (
+        <button type="button" onClick={() => void window.agent.checkUpdate()} className="ml-2 text-indigo-400 hover:underline">
+          Check again
+        </button>
+      )}
+    </p>
+  )
 }
 
 function DeviceCard({ device }: { device: DeviceState }) {
@@ -81,6 +116,7 @@ export function Status({ state }: { state: AgentState }) {
           <p className="text-sm text-gray-500">
             {pairing.agentName} · {pairing.serverUrl} · v{state.version}
           </p>
+          <UpdateLine update={state.update} />
         </div>
         <div className="flex items-center gap-2">
           <button

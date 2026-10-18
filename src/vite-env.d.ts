@@ -9,6 +9,7 @@ interface Window {
     unpair: () => Promise<void>
     syncNow: () => Promise<void>
     openLogs: () => Promise<void>
+    checkUpdate: () => Promise<void>
     onState: (fn: (state: import('../electron/main/agent').AgentState) => void) => () => void
     onLog: (fn: (line: import('../electron/main/logger').LogLine) => void) => () => void
   }

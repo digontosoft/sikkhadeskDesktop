@@ -29,6 +29,7 @@ import {
 import { errorText, log } from './logger'
 import { PunchQueue } from './queue'
 import { clearPairing, getAgentKey, getPairing, PairingInfo, savePairing } from './store'
+import type { UpdateState } from './updater'
 
 /**
  * The agent loop: every poll interval read each device (only when its log count changed), queue new
@@ -65,6 +66,7 @@ export interface AgentState {
   lastUploadAt: string | null
   syncing: boolean
   timezone: string | null
+  update: UpdateState
 }
 
 export class Agent extends EventEmitter {
@@ -89,6 +91,7 @@ export class Agent extends EventEmitter {
     lastUploadAt: null,
     syncing: false,
     timezone: null,
+    update: { status: 'idle', version: null, progress: null, error: null, checkedAt: null },
   }
 
   getState(): AgentState {
@@ -101,6 +104,16 @@ export class Agent extends EventEmitter {
 
   private emitState() {
     this.emit('state', this.getState())
+  }
+
+  setUpdate(update: UpdateState) {
+    this.state.update = update
+    this.emitState()
+  }
+
+  /** Resolves once the running round (if any) has finished. */
+  whenIdle(): Promise<void> {
+    return this.cycle ?? Promise.resolve()
   }
 
   start() {
@@ -436,6 +449,12 @@ export class Agent extends EventEmitter {
           app_version: app.getVersion(),
           machine_name: os.hostname(),
           queue_pending: this.queue.pendingCount,
+          update: {
+            status: this.state.update.status,
+            version: this.state.update.version ?? undefined,
+            error: this.state.update.error ?? undefined,
+            checked_at: this.state.update.checkedAt ?? undefined,
+          },
           devices: this.devices.map((d) => {
             const st = this.deviceState.get(d.id)
             return {
